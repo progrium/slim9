@@ -1,0 +1,6 @@
+# The 9front release slim9 is built from and named for: the release of
+# the stock root it's built against, ghcr.io/progrium/mkroot-9front:RELEASE
+# in the publish workflow. Bump deliberately.
+RELEASE=11952
+# The hyper9 commit whose h9 the publish workflow builds slim9 inside.
+HYPER9_REV=935a79b86cbb31d6cc198eef3e910b01a5c32a7d

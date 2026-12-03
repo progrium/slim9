@@ -1,0 +1,55 @@
+# slim: the commands slim9 builds, what basic operation needs
+# (README.md). One command per line: its name, and its directory
+# under /sys/src/cmd (. for a single-file command, the default).
+
+# Shell and files
+rc		rc
+echo
+cat
+ls
+cp
+mv
+rm
+mkdir
+pwd
+test
+date
+sleep
+touch
+chmod
+du
+basename
+read
+walk
+
+# Text
+wc
+sort
+uniq
+tr
+sed
+awk		awk
+grep		grep
+cmp
+diff		diff
+tail
+tee
+xargs
+mc
+
+# Archives
+tar
+gzip		gzip
+gunzip		gzip
+unzip		gzip
+
+# Namespace, processes and serving
+bind
+mount
+unmount
+ns
+ps
+srv
+srvfs
+exportfs	exportfs
+ramfs

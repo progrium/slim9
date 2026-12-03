@@ -1,0 +1,16 @@
+.{
+    .name = .slim9,
+    .version = "0.0.0",
+    .fingerprint = 0xc1f048f45b280833, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "LICENSE",
+        "pins",
+        "src",
+        "tests",
+        "tools",
+    },
+}
