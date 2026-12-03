@@ -1,14 +1,14 @@
-# Builds 9box, a multi-call binary of the commands in ./slim, for $objtype,
-# from /sys/src (design/epoch-0/multicall.md). Run it in a writable copy of this
+# Builds slim9, a multi-call binary of the commands in ./slim, for $objtype,
+# from /sys/src (README.md). Run it in a writable copy of this
 # directory. Each command builds in obj/$objtype/NAME (see mkcmd), and the
-# box is $O.9box.
+# box is $O.slim9.
 </$objtype/mkfile
 
 SET=slim
 W=obj/$objtype
 NAMES=`{rc ./lsset $SET | awk '{print $1}'}
 
-default:V: $O.9box
+default:V: $O.slim9
 
 $W/set:
 	mkdir -p $W
@@ -31,16 +31,16 @@ cmds.h: $W/set ${NAMES:%=$W/%/objs}
 # Without -T: cmds.h declares every main as void main(int, char**), and
 # some are int main or main(void), whose type signatures the linker would
 # refuse to match. The calls are the same either way.
-9box.$O: 9box.c cmds.h
-	$CC -FVw 9box.c
+slim9.$O: slim9.c cmds.h
+	$CC -FVw slim9.c
 
-# The link: 9box.$O, every command's objects, and the local libraries their headers name with
+# The link: slim9.$O, every command's objects, and the local libraries their headers name with
 # #pragma lib (auth's ./lib.$O.a), which are found here.
 $W/link: cmds.h
 	rc ./genlink $W >$target
 
-$O.9box: 9box.$O $W/link
-	$LD -o $target 9box.$O `{cat $W/link}
+$O.slim9: slim9.$O $W/link
+	$LD -o $target slim9.$O `{cat $W/link}
 
 clean:V:
-	rm -rf obj cmds.h *.$O *.a [$OS].9box
+	rm -rf obj cmds.h *.$O *.a [$OS].slim9

@@ -1,9 +1,9 @@
 #!/bin/rc
-# The differential corpus for 9box (design/epoch-0/multicall.md): runs each command
-# named in $* over small fixed inputs, with output, errors and exit status
-# on stdout. The integration case runs it in a slim tree and in the stock
-# tree, with the commands the box has, and compares the two. Nothing here
-# depends on the time, pids or the host.
+# The differential corpus for slim9 (README.md): runs each command named
+# in $* over small fixed inputs, with output, errors and exit status on
+# stdout. zig build test (tests/slim9.zig) runs it in a slim tree and in
+# the stock tree, with the commands slim9 has, and compares the two.
+# Nothing here depends on the time, pids or the host.
 #
 # The inputs are in a ramfs, so their files come from a mount (type M) as
 # on 9front; diff, for one, copies anything else to /tmp first.

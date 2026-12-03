@@ -1,18 +1,17 @@
-//! `zig build slim`: builds 9box, a multi-call binary of 9front's commands,
-//! and a slim root around it (design/epoch-0/multicall.md).
+//! `zig build`: builds slim9, a multi-call binary of 9front's commands, and
+//! a slim root around it (README.md).
 //!
-//! The build runs inside h9, against the stock root: src/9box/ is copied
+//! The build runs inside h9, against a stock 9front root: src/ is copied
 //! into a fresh build directory, which is the machine's cwd and the only
 //! thing it can write, and its mkfile builds the commands listed in
-//! src/9box/slim with their
-//! globals renamed and links them into one binary (src/9box/mkfile). The
-//! source is the root's /sys/src (zig build mkroot -- --src) or, without one,
-//! the fetched checkout, shared read-only and bound at /sys/src.
+//! src/slim with their globals renamed and links them into one binary
+//! (src/mkfile). The source is the root's /sys/src or, without one, a
+//! 9front checkout's (-Dsys-src), shared read-only and bound at /sys/src.
 //!
 //! Then the tree is assembled on the host:
 //!
-//!     <arch>/bin/9box
-//!     <arch>/bin/<cmd>    hard links to 9box, or #!/bin/9box -! stubs
+//!     <arch>/bin/slim9
+//!     <arch>/bin/<cmd>    hard links to slim9, or #!/bin/slim9 -! stubs
 //!     rc/lib/rcmain
 //!     rc/bin/lc
 //!     adm/timezone/local
@@ -23,15 +22,15 @@
 //! the same commands copied from the stock root instead, the separate
 //! binaries the box is measured against.
 //!
-//! usage: slim H9 ROOT SRC9BOX SYSSRC ARCH hard|stub|copy BUILD OUT
+//! usage: slim H9 ROOT SRC SYSSRC ARCH hard|stub|copy BUILD OUT
 
 const std = @import("std");
 
-const usage = "usage: slim H9 ROOT SRC9BOX SYSSRC ARCH hard|stub|copy BUILD OUT\n";
+const usage = "usage: slim H9 ROOT SRC SYSSRC ARCH hard|stub|copy BUILD OUT\n";
 
-/// What a stub holds: 9box takes the command from the stub's own path,
-/// argv[2] (src/9box/9box.c).
-pub const stub = "#!/bin/9box -!\n";
+/// What a stub holds: slim9 takes the command from the stub's own path,
+/// argv[2] (src/slim9.c).
+pub const stub = "#!/bin/slim9 -!\n";
 
 /// The directories h9 binds onto, which a host tree must have, and
 /// /rc/bin, which it binds after /$cputype/bin.
@@ -67,11 +66,11 @@ fn guestPath(arena: std.mem.Allocator, host: []const u8) ![]const u8 {
 
 const Links = enum { hard, stub, copy };
 
-/// The set file in src/9box: the commands 9box is built from.
+/// The set file in src/: the commands slim9 is built from.
 const set = "slim";
 
 /// The commands in the set file `name` in `dir`, in order and once each,
-/// as src/9box/lsset reads it: a name (and a directory) per line, and # to
+/// as src/lsset reads it: a name (and a directory) per line, and # to
 /// the end of a line a comment.
 fn readSet(arena: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, name: []const u8, names: *std.ArrayList([]const u8)) !void {
     const text = dir.readFileAlloc(io, name, arena, .limited(1 << 20)) catch |e| fail("set {s}: {t}", .{ name, e });
@@ -96,26 +95,27 @@ pub fn main(init: std.process.Init) !u8 {
     }
     const h9 = argv[1];
     const root = argv[2];
-    const src9box = argv[3];
+    const src_path = argv[3];
     const syssrc = argv[4];
     const arch = argv[5];
     const links = argv[6];
     const build = argv[7];
     const out = argv[8];
-    const mode = std.meta.stringToEnum(Links, links) orelse fail("-Dslim-links is hard, stub or copy, not {s}", .{links});
+    const mode = std.meta.stringToEnum(Links, links) orelse fail("-Dlinks is hard, stub or copy, not {s}", .{links});
     _ = objLetter(arch);
+    if (std.mem.eql(u8, root, "-")) fail("no root tree: pass -Droot with a stock 9front root, or set H9ROOT", .{});
     const cwd = std.Io.Dir.cwd();
 
-    var src_dir = cwd.openDir(io, src9box, .{ .iterate = true }) catch |e| fail("{s}: {t}", .{ src9box, e });
+    var src_dir = cwd.openDir(io, src_path, .{ .iterate = true }) catch |e| fail("{s}: {t}", .{ src_path, e });
     defer src_dir.close(io);
-    src_dir.access(io, set, .{}) catch fail("no set {s} in {s}", .{ set, src9box });
-    var root_dir = cwd.openDir(io, root, .{}) catch |e| fail("no root tree at {s} ({t}); run zig build mkroot or pass -Droot", .{ root, e });
+    src_dir.access(io, set, .{}) catch fail("no set {s} in {s}", .{ set, src_path });
+    var root_dir = cwd.openDir(io, root, .{}) catch |e| fail("no root tree at {s} ({t}); pass -Droot", .{ root, e });
     defer root_dir.close(io);
     var names: std.ArrayList([]const u8) = .empty;
     if (mode == .copy) {
         try readSet(arena, io, src_dir, set, &names);
     } else {
-        try build9box(arena, io, h9, root, root_dir, src_dir, syssrc, arch, build);
+        try buildBox(arena, io, h9, root, root_dir, src_dir, syssrc, arch, build);
         // The commands, as the build listed them.
         const set_list = try cwd.readFileAlloc(io, try std.fmt.allocPrint(arena, "{s}/obj/{s}/set", .{ build, arch }), arena, .limited(1 << 20));
         var lines = std.mem.tokenizeScalar(u8, set_list, '\n');
@@ -141,11 +141,11 @@ pub fn main(init: std.process.Init) !u8 {
     for (root_files) |f| root_dir.copyFile(f, out_dir, f, io, .{ .make_path = true }) catch |e| fail("{s}/{s}: {t}", .{ root, f, e });
     const bin = try std.fmt.allocPrint(arena, "{s}/bin", .{arch});
     try out_dir.createDirPath(io, bin);
-    const box = try std.fmt.allocPrint(arena, "{s}/9box", .{bin});
+    const box = try std.fmt.allocPrint(arena, "{s}/slim9", .{bin});
     if (mode != .copy) {
         var build_dir = try cwd.openDir(io, build, .{});
         defer build_dir.close(io);
-        try build_dir.copyFile(try std.fmt.allocPrint(arena, "{s}.9box", .{objLetter(arch)}), out_dir, box, io, .{ .permissions = .executable_file });
+        try build_dir.copyFile(try std.fmt.allocPrint(arena, "{s}.slim9", .{objLetter(arch)}), out_dir, box, io, .{ .permissions = .executable_file });
     }
     for (names.items) |n| {
         const p = try std.fmt.allocPrint(arena, "{s}/{s}", .{ bin, n });
@@ -170,28 +170,28 @@ pub fn main(init: std.process.Init) !u8 {
         std.debug.print("slim: {s}: {d} commands copied from the root, {d} KB", .{ out, names.items.len, copied / 1024 });
     } else {
         const box_size = (try out_dir.statFile(io, box, .{})).size;
-        std.debug.print("slim: {s}: {d} commands, 9box {d} KB ({s}); the same commands copied from the root: {d} KB", .{ out, names.items.len, box_size / 1024, if (mode == .hard) "hard links" else "stubs", copied / 1024 });
+        std.debug.print("slim: {s}: {d} commands, slim9 {d} KB ({s}); the same commands copied from the root: {d} KB", .{ out, names.items.len, box_size / 1024, if (mode == .hard) "hard links" else "stubs", copied / 1024 });
     }
     if (missing > 0) std.debug.print(" ({d} not in the root)", .{missing});
     std.debug.print("\n", .{});
     return 0;
 }
 
-/// Builds 9box in a fresh `build`, inside h9 (src/9box/mkfile).
-fn build9box(arena: std.mem.Allocator, io: std.Io, h9: []const u8, root: []const u8, root_dir: std.Io.Dir, src_dir: std.Io.Dir, syssrc: []const u8, arch: []const u8, build: []const u8) !void {
+/// Builds slim9 in a fresh `build`, inside h9 (src/mkfile).
+fn buildBox(arena: std.mem.Allocator, io: std.Io, h9: []const u8, root: []const u8, root_dir: std.Io.Dir, src_dir: std.Io.Dir, syssrc: []const u8, arch: []const u8, build: []const u8) !void {
     const cwd = std.Io.Dir.cwd();
     const o = objLetter(arch);
     const own_src = if (root_dir.access(io, "sys/src/cmd/mkfile", .{})) true else |_| false;
     if (!own_src) cwd.access(io, try std.fs.path.join(arena, &.{ syssrc, "cmd/mkfile" }), .{}) catch
-        fail("the root has no /sys/src and there's no checkout at {s}; run scripts/fetch.sh, or zig build mkroot -- --src", .{syssrc});
-    // 9box links against the root's libraries for arch, which an arm64 root
-    // (the image's) has only once mkroot has cross-compiled them.
+        fail("the root has no /sys/src and there's no checkout at {s}; pass -Dsys-src with a 9front checkout's sys/src", .{syssrc});
+    // slim9 links against the root's libraries for arch, which a root has
+    // only for the architectures it was installed or cross-compiled for.
     for ([_][]const u8{ "libc.a", "libbio.a" }) |lib| {
         root_dir.access(io, try std.fmt.allocPrint(arena, "{s}/lib/{s}", .{ arch, lib }), .{}) catch
-            fail("the root has no /{s}/lib/{s}; run zig build mkroot -- --arch {s} to build {s}'s binaries and libraries into it", .{ arch, lib, arch, arch });
+            fail("the root has no /{s}/lib/{s}; build {s}'s libraries into it (in hyper9, zig build mkroot -- --arch {s})", .{ arch, lib, arch, arch });
     }
 
-    // A fresh build directory holding a copy of src/9box.
+    // A fresh build directory holding a copy of src/.
     cwd.deleteTree(io, build) catch {};
     var build_dir = try cwd.createDirPathOpen(io, build, .{});
     defer build_dir.close(io);
@@ -218,9 +218,9 @@ fn build9box(arena: std.mem.Allocator, io: std.Io, h9: []const u8, root: []const
     // mk runs one recipe at a time (no NPROC): the emulator runs one
     // process's guest code at a time, and several compilers taking turns
     // on it are slower than one after another.
-    try script.print(arena, "cd /mnt/term/cwd && objtype={s} mk -k && test -f {s}.9box", .{ arch, o });
+    try script.print(arena, "cd /mnt/term/cwd && objtype={s} mk -k && test -f {s}.slim9", .{ arch, o });
     try args.appendSlice(arena, &.{ "--rc", script.items });
-    std.debug.print("slim: building 9box ({s}) inside h9 in {s}\n", .{ arch, build });
+    std.debug.print("slim: building slim9 ({s}) inside h9 in {s}\n", .{ arch, build });
     var child = std.process.spawn(io, .{ .argv = args.items }) catch |e| fail("running {s}: {t}", .{ h9, e });
     const term = try child.wait(io);
     switch (term) {

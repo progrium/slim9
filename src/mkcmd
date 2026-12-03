@@ -1,12 +1,12 @@
 #!/bin/rc
 # mkcmd NAME DIR: builds the command NAME from /sys/src/cmd/DIR (. for a
-# single-file command in /sys/src/cmd) with its globals renamed, for 9box
-# (design/epoch-0/multicall.md).
+# single-file command in /sys/src/cmd) with its globals renamed, for slim9
+# (README.md).
 #
 # It builds NAME as 9front does, with mk, and reads the objects off the link
 # line that `mk -n -a` prints. nm lists the globals those objects define
 # (T, D and B), and each one that libc and libbio don't also define gets a
-# -D flag with a bx_NAME_ prefix: -Dmain=bx_ls_main. The objects are then
+# -D flag with a s9_NAME_ prefix: -Dmain=s9_ls_main. The objects are then
 # compiled again with the flags, as mk 'CC=$CC FLAGS' OBJECTS, so a
 # directory's yacc steps and CFLAGS still apply.
 #
@@ -103,7 +103,7 @@ awk '{print $2}' $out/defs | sort -u >$out/syms
 # others call the library's: the same, unless the library's own code calls
 # it too, which only an override could change. That, and initialising a
 # library's global (data, which one link holds one of), can't be boxed.
-# argv0 is the exception: rc initialises it, and 9box resets it before
+# argv0 is the exception: rc initialises it, and slim9 resets it before
 # running any command.
 L=$top/obj/$objtype
 awk '$1 == "T" {print $2}' $out/defs | sort -u | comm -12 - $L/libsyms >$out/overrides
@@ -113,7 +113,7 @@ if(! ~ $#bad 0){
 	echo mkcmd: $name: overrides what libc or libbio use or define: $bad >[1=2]
 	exit override
 }
-# A -!-first argument would be read as a stub's (9box.c), so a command whose
+# A -!-first argument would be read as a stub's (slim9.c), so a command whose
 # flags include ! can't be boxed.
 if(~ $dir .)
 	csrc=`{ls $name.c $name.y >[2]/dev/null}
@@ -124,14 +124,14 @@ if(cat $csrc | awk '/ARGBEGIN/ {a=1} a && /case .!.:/ {f=1} /ARGEND/ {a=0} END {
 	exit bang
 }
 # The box calls each command's main. A thread program's main is
-# libthread's, so boxing one would need a private libthread, which 9box
+# libthread's, so boxing one would need a private libthread, which slim9
 # doesn't build.
 if(grep -s '^threadmain$' $out/syms || ! grep -s '^main$' $out/syms){
 	echo mkcmd: $name: no main of its own, or a thread program >[1=2]
 	exit nomain
 }
 
-flags=`{{comm -23 $out/syms $L/libsyms; cat $out/overrides} | sort -u | grep '^[A-Za-z_][A-Za-z0-9_]*$' | awk -v 'p=bx_'$name'_' '{printf "-D%s=%s%s\n", $1, p, $1}'}
+flags=`{{comm -23 $out/syms $L/libsyms; cat $out/overrides} | sort -u | grep '^[A-Za-z_][A-Za-z0-9_]*$' | awk -v 'p=s9_'$name'_' '{printf "-D%s=%s%s\n", $1, p, $1}'}
 rm -f $objs
 if(! mk 'CC='$CC' '$"flags $objs >>$log >[2=1]){
 	echo mkcmd: $name: recompiling with the renaming failed, see $log >[1=2]
