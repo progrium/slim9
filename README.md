@@ -32,22 +32,23 @@ links, so [h9reg](https://github.com/progrium/h9reg) can serve it:
 h9 --url ws://reg.example/ghcr.io/progrium/slim9 rc
 ```
 
-[The publish workflow](.github/workflows/publish.yml) builds an h9 from the
-hyper9 commit in [pins](pins), pulls each architecture's stock root from
+[The publish workflow](.github/workflows/publish.yml) downloads the h9
+release in [pins](pins) and checks it against the pinned sha256, pulls each
+architecture's stock root from
 [mkroot-9front](https://github.com/progrium/mkroot-9front)'s image, and runs
 `zig build test` for each architecture before
 [cmd/image](cmd/image/main.go) pushes the image.
 
 ## Building
 
-slim9 builds inside h9, so it needs an h9 (from a
-[hyper9](https://github.com/progrium/hyper9) checkout's `zig build`), a stock
-9front root tree for the architecture, and Zig 0.17 (and Go, for
-[cmd/image](cmd/image/main.go)):
+slim9 builds inside h9, so it needs an h9 (a
+[release](https://github.com/progrium/hyper9/releases), or a hyper9
+checkout's `zig build`), a stock 9front root tree for the architecture, and
+Zig 0.17 (and Go, for [cmd/image](cmd/image/main.go)):
 
 ```sh
-zig build -Dh9=../hyper9/zig-out/bin/h9 -Droot=../hyper9/.local/9front/root
-zig build test -Dh9=... -Droot=...
+zig build -Dh9=path/to/h9 -Droot=path/to/root
+zig build test -Dh9=path/to/h9 -Droot=path/to/root
 ```
 
 `zig build` makes `zig-out/slim-<release>-<arch>`, named for the release in
@@ -57,7 +58,7 @@ from mkroot-9front's image:
 
 ```sh
 go run ./cmd/image pull ghcr.io/progrium/mkroot-9front:11952 arm64 roots/arm64
-zig build -Darch=arm64 -Dh9=../hyper9/zig-out/bin/h9 -Droot=roots/arm64
+zig build -Darch=arm64 -Droot=roots/arm64
 ```
 
 The options:
