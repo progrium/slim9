@@ -2,5 +2,8 @@
 # the stock root it's built against, ghcr.io/progrium/mkroot-9front:RELEASE
 # in the publish workflow. Bump deliberately.
 RELEASE=11952
-# The hyper9 commit whose h9 the publish workflow builds slim9 inside.
-HYPER9_REV=935a79b86cbb31d6cc198eef3e910b01a5c32a7d
+# The h9 release the publish workflow builds slim9 inside: hyper9's
+# h9-VERSION-x86_64-linux-musl.tar.gz, checked against this sha256 (from
+# the release's SHA256SUMS).
+H9_VERSION=0.1
+H9_SHA256=9247728e8594c9fd7c5def6808cbb4f551c1b59131f133ac2b3f47d4ee8032f8

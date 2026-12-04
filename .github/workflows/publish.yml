@@ -1,8 +1,8 @@
 # Builds slim9 for 386, amd64, and arm64 on every push and pull request,
 # tests each tree, and publishes them from main as one multi-platform
 # image, ghcr.io/OWNER/slim9, tagged with the 9front release, latest, and
-# sha-<commit>. Each architecture's tree is built inside an h9 from the
-# hyper9 commit in pins, against that architecture's stock root from
+# sha-<commit>. Each architecture's tree is built inside the h9 release
+# in pins, against that architecture's stock root from
 # ghcr.io/progrium/mkroot-9front:RELEASE.
 name: publish
 
@@ -25,13 +25,9 @@ jobs:
         run: |
           . ./pins
           echo "RELEASE=$RELEASE" >>"$GITHUB_ENV"
-          echo "HYPER9_REV=$HYPER9_REV" >>"$GITHUB_ENV"
+          echo "H9_VERSION=$H9_VERSION" >>"$GITHUB_ENV"
+          echo "H9_SHA256=$H9_SHA256" >>"$GITHUB_ENV"
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >>"$GITHUB_ENV"
-      - uses: actions/checkout@v4
-        with:
-          repository: progrium/hyper9
-          ref: ${{ env.HYPER9_REV }}
-          path: hyper9
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
@@ -40,17 +36,16 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./... && go test ./...
-      # h9 at HYPER9_REV, cached by the commit.
-      - uses: actions/cache@v4
-        with:
-          path: hyper9/zig-out/bin/h9
-          key: h9-${{ runner.os }}-${{ runner.arch }}-${{ env.HYPER9_REV }}
-      - name: Build h9
+      # The h9 release in pins, checked against its pinned sha256.
+      - name: h9
         run: |
-          if [ ! -x hyper9/zig-out/bin/h9 ]; then
-            (cd hyper9 && zig build -Doptimize=ReleaseSafe)
-          fi
-          hyper9/zig-out/bin/h9 --check || true
+          archive=h9-$H9_VERSION-x86_64-linux-musl
+          curl -fsSL -o "$RUNNER_TEMP/$archive.tar.gz" "https://github.com/progrium/hyper9/releases/download/v$H9_VERSION/$archive.tar.gz"
+          echo "$H9_SHA256  $RUNNER_TEMP/$archive.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP" "$archive/h9"
+          echo "H9=$RUNNER_TEMP/$archive/h9" >>"$GITHUB_ENV"
+          "$RUNNER_TEMP/$archive/h9" --version
+          "$RUNNER_TEMP/$archive/h9" --check || true
       - name: Stock roots
         run: |
           for arch in 386 amd64 arm64; do
@@ -59,7 +54,7 @@ jobs:
       - name: Build and test slim9
         run: |
           for arch in 386 amd64 arm64; do
-            zig build test --summary all -Darch=$arch -Dh9="$PWD/hyper9/zig-out/bin/h9" -Droot="$RUNNER_TEMP/roots/$arch"
+            zig build test --summary all -Darch=$arch -Dh9="$H9" -Droot="$RUNNER_TEMP/roots/$arch"
           done
           ls zig-out
       - name: Image
